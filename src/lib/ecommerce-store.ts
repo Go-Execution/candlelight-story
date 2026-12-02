@@ -434,6 +434,9 @@ export const INITIAL_PROMO_CODES: PromoCode[] = [
   },
 ];
 
+const envStripePublishableKey =
+  ((import.meta.env as Record<string, string | undefined>)["VITE_STRIPE_PUBLISHABLE_KEY"] ?? "").trim();
+
 export const INITIAL_SETTINGS: StoreSettings = {
   storeName: "Madeleine Lucia Candle Co.",
   supportEmail: "info@madeleineluciacandle.com",
@@ -447,7 +450,7 @@ export const INITIAL_SETTINGS: StoreSettings = {
   announcementEnabled: true,
   stripeCheckoutMode: "stripe_checkout_preview",
   globalStripePaymentLink: "",
-  stripePublishableKey: "",
+  stripePublishableKey: envStripePublishableKey,
 };
 
 export const INITIAL_ORDERS: Order[] = [

@@ -5,6 +5,7 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { loadEnv } from "vite";
 
 export default defineConfig({
   tanstackStart: {
@@ -12,4 +13,18 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  plugins: [
+    {
+      name: "local-server-env-loader",
+      apply: "serve",
+      configResolved(resolvedConfig) {
+        const env = loadEnv(resolvedConfig.mode, resolvedConfig.envDir || process.cwd(), "");
+        for (const [key, value] of Object.entries(env)) {
+          if (!process.env[key] && value) {
+            process.env[key] = value;
+          }
+        }
+      },
+    },
+  ],
 });
