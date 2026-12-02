@@ -168,8 +168,18 @@ export interface StoreSettings {
   supportEmail: string;
   currency: string;
   freeShippingThreshold: number;
+  freeShippingEnabled: boolean;
+  standardShippingEnabled: boolean;
+  standardShippingLabel: string;
+  standardShippingEta: string;
   standardShippingRate: number;
+  expressShippingEnabled: boolean;
+  expressShippingLabel: string;
+  expressShippingEta: string;
   expressShippingRate: number;
+  shippingHandlingTime: string;
+  defaultCarrier: string;
+  shippingCountries: string[];
   taxRatePercent: number;
   announcementText: string;
   announcementEnabled: boolean;
@@ -443,8 +453,18 @@ export const INITIAL_SETTINGS: StoreSettings = {
   supportEmail: "info@madeleineluciacandle.com",
   currency: "USD",
   freeShippingThreshold: 50,
+  freeShippingEnabled: true,
+  standardShippingEnabled: true,
+  standardShippingLabel: "Standard Studio Ground",
+  standardShippingEta: "Carefully cushioned packaging • 3–5 business days",
   standardShippingRate: 5,
+  expressShippingEnabled: true,
+  expressShippingLabel: "Express Priority Air",
+  expressShippingEta: "Priority studio dispatch • 1–2 business days",
   expressShippingRate: 12,
+  shippingHandlingTime: "Ships within 1–2 business days",
+  defaultCarrier: "USPS",
+  shippingCountries: ["United States", "Canada"],
   taxRatePercent: 0,
   announcementText:
     "Complimentary U.S. Shipping on Orders Over $50 • Hand-Poured in Small Batches",
@@ -1411,7 +1431,8 @@ async function persistNewOrder(params: {
 
   if (
     params.shippingMethod === "standard" &&
-    (params.subtotal >= settings.freeShippingThreshold || promoResult.freeShipping)
+    ((settings.freeShippingEnabled && params.subtotal >= settings.freeShippingThreshold) ||
+      promoResult.freeShipping)
   ) {
     shippingCost = 0;
   }
@@ -2030,25 +2051,46 @@ export function updateStoreSettings(patch: Partial<StoreSettings>) {
 
   if (supabase && merged) {
     const s = merged as StoreSettings;
-    void supabase.from("store_settings").upsert(
-      {
-        id: 1,
-        store_name: s.storeName,
-        support_email: s.supportEmail,
-        currency: s.currency,
-        free_shipping_threshold: s.freeShippingThreshold,
-        standard_shipping_rate: s.standardShippingRate,
-        express_shipping_rate: s.expressShippingRate,
-        tax_rate_percent: s.taxRatePercent,
-        announcement_text: s.announcementText,
-        announcement_enabled: s.announcementEnabled,
-        stripe_checkout_mode: s.stripeCheckoutMode,
-        global_stripe_payment_link: s.globalStripePaymentLink,
-        stripe_publishable_key: s.stripePublishableKey,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" },
-    );
+    const corePayload = {
+      id: 1,
+      store_name: s.storeName,
+      support_email: s.supportEmail,
+      currency: s.currency,
+      free_shipping_threshold: s.freeShippingThreshold,
+      standard_shipping_rate: s.standardShippingRate,
+      express_shipping_rate: s.expressShippingRate,
+      tax_rate_percent: s.taxRatePercent,
+      announcement_text: s.announcementText,
+      announcement_enabled: s.announcementEnabled,
+      stripe_checkout_mode: s.stripeCheckoutMode,
+      global_stripe_payment_link: s.globalStripePaymentLink,
+      stripe_publishable_key: s.stripePublishableKey,
+      updated_at: new Date().toISOString(),
+    };
+
+    void supabase
+      .from("store_settings")
+      .upsert(corePayload, { onConflict: "id" })
+      .then(() => {
+        // Optional extended shipping_config column if 002_shipping_settings.sql was applied
+        void supabase
+          ?.from("store_settings")
+          .update({
+            shipping_config: {
+              freeShippingEnabled: s.freeShippingEnabled,
+              standardShippingEnabled: s.standardShippingEnabled,
+              standardShippingLabel: s.standardShippingLabel,
+              standardShippingEta: s.standardShippingEta,
+              expressShippingEnabled: s.expressShippingEnabled,
+              expressShippingLabel: s.expressShippingLabel,
+              expressShippingEta: s.expressShippingEta,
+              shippingHandlingTime: s.shippingHandlingTime,
+              defaultCarrier: s.defaultCarrier,
+              shippingCountries: s.shippingCountries,
+            },
+          })
+          .eq("id", 1);
+      });
   }
 }
 

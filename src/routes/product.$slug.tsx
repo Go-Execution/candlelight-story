@@ -256,10 +256,12 @@ function ProductDetailPage() {
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-6 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Truck size={14} className="text-earth" /> Free U.S. shipping over{" "}
-                {formatMoney(state.settings.freeShippingThreshold)}
-              </span>
+              {state.settings.freeShippingEnabled && (
+                <span className="flex items-center gap-1.5">
+                  <Truck size={14} className="text-earth" /> Free U.S. shipping over{" "}
+                  {formatMoney(state.settings.freeShippingThreshold)}
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
                 <ShieldCheck size={14} className="text-earth" /> Encrypted Stripe Payment
               </span>
@@ -281,7 +283,11 @@ function ProductDetailPage() {
                 {
                   id: "shipping",
                   title: "Shipping & Gift Presentation",
-                  body: `Orders ship carefully cushioned from our studio within 1–2 business days. Complimentary standard shipping on orders of ${formatMoney(state.settings.freeShippingThreshold)}+. Gift notes can be added free of charge during checkout.`,
+                  body: `Orders ${state.settings.shippingHandlingTime.toLowerCase()} in carefully cushioned packaging.${
+                    state.settings.freeShippingEnabled
+                      ? ` Complimentary standard shipping on orders of ${formatMoney(state.settings.freeShippingThreshold)}+.`
+                      : ""
+                  } Gift notes can be added free of charge during checkout.`,
                 },
               ].map((sec) => {
                 const isOpen = openAccordion === sec.id;

@@ -210,8 +210,8 @@ function OrderConfirmationPage() {
               <p className="flex items-center gap-1.5 font-medium text-midnight">
                 <Truck size={14} className="text-earth" />
                 {order.shippingMethod === "express"
-                  ? "Express Priority Air (1–2 business days)"
-                  : "Standard Studio Ground (3–5 business days)"}
+                  ? `${state.settings.expressShippingLabel} (${state.settings.expressShippingEta})`
+                  : `${state.settings.standardShippingLabel} (${state.settings.standardShippingEta})`}
               </p>
               {order.trackingNumber && (
                 <p className="mt-2 font-medium text-earth">

@@ -279,16 +279,34 @@ export interface DbSettingsRow {
   stripe_checkout_mode: "stripe_checkout_preview" | "stripe_payment_link";
   global_stripe_payment_link: string;
   stripe_publishable_key: string;
+  shipping_config?: Partial<StoreSettings> | null;
 }
 
 export function mapSettingsFromRow(row: DbSettingsRow): StoreSettings {
+  const extra = row.shipping_config ?? {};
   return {
     storeName: row.store_name || "Madeleine Lucia Candle Co.",
     supportEmail: row.support_email || "info@madeleineluciacandle.com",
     currency: row.currency || "USD",
     freeShippingThreshold: Number(row.free_shipping_threshold ?? 50),
+    freeShippingEnabled:
+      typeof extra.freeShippingEnabled === "boolean" ? extra.freeShippingEnabled : true,
+    standardShippingEnabled:
+      typeof extra.standardShippingEnabled === "boolean" ? extra.standardShippingEnabled : true,
+    standardShippingLabel: extra.standardShippingLabel || "Standard Studio Ground",
+    standardShippingEta: extra.standardShippingEta || "Carefully cushioned packaging • 3–5 business days",
     standardShippingRate: Number(row.standard_shipping_rate ?? 5),
+    expressShippingEnabled:
+      typeof extra.expressShippingEnabled === "boolean" ? extra.expressShippingEnabled : true,
+    expressShippingLabel: extra.expressShippingLabel || "Express Priority Air",
+    expressShippingEta: extra.expressShippingEta || "Priority studio dispatch • 1–2 business days",
     expressShippingRate: Number(row.express_shipping_rate ?? 12),
+    shippingHandlingTime: extra.shippingHandlingTime || "Ships within 1–2 business days",
+    defaultCarrier: extra.defaultCarrier || "USPS",
+    shippingCountries:
+      Array.isArray(extra.shippingCountries) && extra.shippingCountries.length > 0
+        ? extra.shippingCountries
+        : ["United States", "Canada"],
     taxRatePercent: Number(row.tax_rate_percent ?? 0),
     announcementText: row.announcement_text ?? "",
     announcementEnabled: Boolean(row.announcement_enabled),
@@ -316,6 +334,7 @@ export interface CheckoutSessionRequest {
   }>;
   shippingCost: number;
   shippingMethod: string;
+  shippingDisplayName?: string;
   discountCode: string;
   discountAmount: number;
   taxAmount: number;

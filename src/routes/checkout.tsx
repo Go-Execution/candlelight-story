@@ -78,17 +78,33 @@ function CheckoutPage() {
   const discountAmount = promoResult.valid ? promoResult.discountAmount : 0;
   const discountedSubtotal = Math.max(0, subtotal - discountAmount);
 
+  const standardAvailable = state.settings.standardShippingEnabled;
+  const expressAvailable = state.settings.expressShippingEnabled;
+  const effectiveShippingMethod: ShippingMethodType =
+    shippingMethod === "express" && expressAvailable
+      ? "express"
+      : standardAvailable
+        ? "standard"
+        : "express";
+
   const qualifiesFreeStandard =
-    subtotal >= state.settings.freeShippingThreshold || promoResult.freeShipping;
+    (state.settings.freeShippingEnabled &&
+      subtotal >= state.settings.freeShippingThreshold) ||
+    promoResult.freeShipping;
 
   const shippingCost =
     lines.length === 0
       ? 0
-      : shippingMethod === "express"
+      : effectiveShippingMethod === "express"
         ? state.settings.expressShippingRate
         : qualifiesFreeStandard
           ? 0
           : state.settings.standardShippingRate;
+
+  const activeShippingDisplayName =
+    effectiveShippingMethod === "express"
+      ? `${state.settings.expressShippingLabel} (${state.settings.expressShippingEta})`
+      : `${state.settings.standardShippingLabel} (${state.settings.standardShippingEta})`;
 
   const taxAmount =
     Math.round(discountedSubtotal * (state.settings.taxRatePercent / 100) * 100) / 100;
@@ -146,7 +162,7 @@ function CheckoutPage() {
           postalCode: postalCode.trim(),
           country: country.trim(),
         },
-        shippingMethod,
+        shippingMethod: effectiveShippingMethod,
         promoCode: appliedCode,
         giftNote: includeGiftNote ? giftNote : "",
         paymentMethod: hasExternalLink ? "stripe_payment_link" : "stripe_checkout",
@@ -186,7 +202,8 @@ function CheckoutPage() {
           stripePriceId: l.product.stripePriceId,
         })),
         shippingCost,
-        shippingMethod,
+        shippingMethod: effectiveShippingMethod,
+        shippingDisplayName: activeShippingDisplayName,
         discountCode: created.discountCode,
         discountAmount: created.discountAmount,
         taxAmount: created.taxAmount,
@@ -397,12 +414,19 @@ function CheckoutPage() {
                     Country / Region
                   </span>
                   <select
-                    value={country}
+                    value={
+                      state.settings.shippingCountries.includes(country)
+                        ? country
+                        : (state.settings.shippingCountries[0] ?? "United States")
+                    }
                     onChange={(e) => setCountry(e.target.value)}
                     className="w-full border border-border bg-ivory px-4 py-3 text-sm outline-none focus:border-midnight"
                   >
-                    <option value="United States">United States</option>
-                    <option value="Canada">Canada</option>
+                    {state.settings.shippingCountries.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -413,65 +437,70 @@ function CheckoutPage() {
               <Eyebrow>Step 03</Eyebrow>
               <h2 className="mt-2 font-display text-3xl text-midnight">Delivery & Presentation</h2>
               <div className="mt-5 space-y-3">
-                <label
-                  className={`flex cursor-pointer items-center justify-between border p-4 transition ${
-                    shippingMethod === "standard"
-                      ? "border-midnight bg-powder/35"
-                      : "border-border bg-ivory"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="shippingMethod"
-                      checked={shippingMethod === "standard"}
-                      onChange={() => setShippingMethod("standard")}
-                      className="mt-1 accent-midnight"
-                    />
-                    <div>
-                      <span className="flex items-center gap-2 text-sm font-medium text-midnight">
-                        <Truck size={15} className="text-earth" /> Standard Studio Ground
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Carefully cushioned packaging • 3–5 business days
-                      </span>
+                {standardAvailable && (
+                  <label
+                    className={`flex cursor-pointer items-center justify-between border p-4 transition ${
+                      effectiveShippingMethod === "standard"
+                        ? "border-midnight bg-powder/35"
+                        : "border-border bg-ivory"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        checked={effectiveShippingMethod === "standard"}
+                        onChange={() => setShippingMethod("standard")}
+                        className="mt-1 accent-midnight"
+                      />
+                      <div>
+                        <span className="flex items-center gap-2 text-sm font-medium text-midnight">
+                          <Truck size={15} className="text-earth" />{" "}
+                          {state.settings.standardShippingLabel}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {state.settings.standardShippingEta}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <span className="text-sm font-semibold text-midnight">
-                    {qualifiesFreeStandard
-                      ? "FREE"
-                      : formatMoney(state.settings.standardShippingRate)}
-                  </span>
-                </label>
+                    <span className="text-sm font-semibold text-midnight">
+                      {qualifiesFreeStandard
+                        ? "FREE"
+                        : formatMoney(state.settings.standardShippingRate)}
+                    </span>
+                  </label>
+                )}
 
-                <label
-                  className={`flex cursor-pointer items-center justify-between border p-4 transition ${
-                    shippingMethod === "express"
-                      ? "border-midnight bg-powder/35"
-                      : "border-border bg-ivory"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="shippingMethod"
-                      checked={shippingMethod === "express"}
-                      onChange={() => setShippingMethod("express")}
-                      className="mt-1 accent-midnight"
-                    />
-                    <div>
-                      <span className="block text-sm font-medium text-midnight">
-                        Express Priority Air
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Priority studio dispatch • 1–2 business days
-                      </span>
+                {expressAvailable && (
+                  <label
+                    className={`flex cursor-pointer items-center justify-between border p-4 transition ${
+                      effectiveShippingMethod === "express"
+                        ? "border-midnight bg-powder/35"
+                        : "border-border bg-ivory"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        checked={effectiveShippingMethod === "express"}
+                        onChange={() => setShippingMethod("express")}
+                        className="mt-1 accent-midnight"
+                      />
+                      <div>
+                        <span className="block text-sm font-medium text-midnight">
+                          {state.settings.expressShippingLabel}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {state.settings.expressShippingEta}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <span className="text-sm font-semibold text-midnight">
-                    {formatMoney(state.settings.expressShippingRate)}
-                  </span>
-                </label>
+                    <span className="text-sm font-semibold text-midnight">
+                      {formatMoney(state.settings.expressShippingRate)}
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="mt-6 border-t border-border pt-5">

@@ -380,7 +380,7 @@ export function GlobalStoreOverlays() {
                 </button>
               </div>
 
-              {lines.length > 0 && threshold > 0 && (
+              {lines.length > 0 && state.settings.freeShippingEnabled && threshold > 0 && (
                 <div className="border-b bg-cream/70 px-6 py-3.5">
                   <div className="flex items-center gap-2 text-xs text-midnight">
                     <Truck size={14} className="text-earth" />

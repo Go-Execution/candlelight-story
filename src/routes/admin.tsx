@@ -10,6 +10,7 @@ import {
   Package,
   ShoppingBag,
   Tag,
+  Truck,
   Users,
   X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import {
 import { AdminOrdersTab } from "@/components/admin/AdminOrdersTab";
 import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
 import { AdminCouponsTab } from "@/components/admin/AdminCouponsTab";
+import { AdminShippingTab } from "@/components/admin/AdminShippingTab";
 import {
   AdminCustomersTab,
   AdminOverviewTab,
@@ -37,7 +39,14 @@ export const Route = createFileRoute("/admin")({
   component: AdminPortalPage,
 });
 
-type AdminTab = "overview" | "orders" | "products" | "coupons" | "customers" | "stripe";
+type AdminTab =
+  | "overview"
+  | "orders"
+  | "products"
+  | "coupons"
+  | "shipping"
+  | "customers"
+  | "stripe";
 
 const ADMIN_SESSION_KEY = "mlc_admin_unlocked_v1";
 const TEMP_PASSCODES = ["CandleTemp#2026", "madeleine2026"];
@@ -238,6 +247,7 @@ function AdminPortalPage() {
       icon: Tag,
       badge: state.promoCodes.filter((p) => p.active).length,
     },
+    { id: "shipping", label: "Shipping & Tax", icon: Truck },
     { id: "customers", label: "Customers & Inbox", icon: Users, badge: newInquiryCount },
     { id: "stripe", label: "Supabase & Stripe", icon: CreditCard },
   ];
@@ -447,6 +457,7 @@ function AdminPortalPage() {
             )}
             {activeTab === "products" && <AdminProductsTab />}
             {activeTab === "coupons" && <AdminCouponsTab />}
+            {activeTab === "shipping" && <AdminShippingTab />}
             {activeTab === "customers" && <AdminCustomersTab />}
             {activeTab === "stripe" && <AdminStripeSettingsTab />}
           </div>
