@@ -40,6 +40,7 @@ Deno.serve(async (req: Request) => {
       items,
       shippingCost = 0,
       shippingMethod = "standard",
+      shippingDisplayName = "",
       discountCode = "",
       discountAmount = 0,
       taxAmount = 0,
@@ -50,6 +51,7 @@ Deno.serve(async (req: Request) => {
       items: CheckoutItem[];
       shippingCost?: number;
       shippingMethod?: string;
+      shippingDisplayName?: string;
       discountCode?: string;
       discountAmount?: number;
       taxAmount?: number;
@@ -105,7 +107,10 @@ Deno.serve(async (req: Request) => {
     params.set("shipping_options[0][shipping_rate_data][fixed_amount][currency]", "usd");
     params.set(
       "shipping_options[0][shipping_rate_data][display_name]",
-      shippingMethod === "express" ? "Express Priority Air (1–2 days)" : "Standard Studio Ground (3–5 days)",
+      shippingDisplayName ||
+        (shippingMethod === "express"
+          ? "Priority Shipping (1–2 business days)"
+          : "Standard Shipping (3–5 business days)"),
     );
 
     if (discountAmount > 0) {
