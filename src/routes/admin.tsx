@@ -9,6 +9,7 @@ import {
   Menu,
   Package,
   ShoppingBag,
+  Tag,
   Users,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/supabase";
 import { AdminOrdersTab } from "@/components/admin/AdminOrdersTab";
 import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
+import { AdminCouponsTab } from "@/components/admin/AdminCouponsTab";
 import {
   AdminCustomersTab,
   AdminOverviewTab,
@@ -35,10 +37,10 @@ export const Route = createFileRoute("/admin")({
   component: AdminPortalPage,
 });
 
-type AdminTab = "overview" | "orders" | "products" | "customers" | "stripe";
+type AdminTab = "overview" | "orders" | "products" | "coupons" | "customers" | "stripe";
 
 const ADMIN_SESSION_KEY = "mlc_admin_unlocked_v1";
-const DEMO_PASSCODE = "madeleine2026";
+const TEMP_PASSCODES = ["CandleTemp#2026", "madeleine2026"];
 
 function AdminPortalPage() {
   const state = useEcommerceStore();
@@ -83,7 +85,7 @@ function AdminPortalPage() {
     return undefined;
   }, []);
 
-  const grantLocalPreviewAccess = () => {
+  const grantLocalAccess = () => {
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
     }
@@ -95,31 +97,30 @@ function AdminPortalPage() {
     e.preventDefault();
     setAuthError("");
 
-    // If Supabase Auth is configured and user entered an email, authenticate via Supabase Auth
-    if (supabase && adminEmail.trim().includes("@")) {
+    const enteredEmail = adminEmail.trim();
+    const enteredPass = passcode.trim();
+
+    if (supabase && enteredEmail.includes("@")) {
       setSigningIn(true);
       const { error } = await supabase.auth.signInWithPassword({
-        email: adminEmail.trim(),
-        password: passcode,
+        email: enteredEmail,
+        password: enteredPass,
       });
       setSigningIn(false);
       if (error) {
         setAuthError(error.message);
         return;
       }
-      grantLocalPreviewAccess();
+      grantLocalAccess();
       await refreshAdminCloudData();
       return;
     }
 
-    // Fallback studio passcode check
-    if (passcode.trim() === DEMO_PASSCODE || passcode.trim().toLowerCase() === "admin") {
-      grantLocalPreviewAccess();
+    if (TEMP_PASSCODES.includes(enteredPass)) {
+      grantLocalAccess();
     } else {
       setAuthError(
-        isSupabaseConfigured
-          ? "Enter your Supabase Admin email & password, or use passcode 'madeleine2026'."
-          : "Invalid studio passcode. Use 'madeleine2026' or Quick Enter below.",
+        "Invalid password. Enter your temporary studio password or Supabase Admin email & password.",
       );
     }
   };
@@ -159,9 +160,7 @@ function AdminPortalPage() {
             </p>
             <h1 className="mt-1 font-display text-4xl text-midnight">Admin Portal</h1>
             <p className="mt-2 text-xs text-muted-foreground">
-              {isSupabaseConfigured
-                ? "Sign in with your Supabase Admin account to manage cloud orders & Stripe."
-                : "Manage orders, fulfillment, candle inventory, and Supabase/Stripe setup."}
+              Manage orders, shipping fulfillment, candle catalog, coupons, and Stripe payments.
             </p>
           </div>
 
@@ -174,13 +173,13 @@ function AdminPortalPage() {
             {isSupabaseConfigured && (
               <label className="block">
                 <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[.15em] text-charcoal">
-                  Admin Email (Supabase Auth)
+                  Admin Email (Optional for Temp Password)
                 </span>
                 <input
                   type="email"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="info@madeleineluciacandle.com"
+                  placeholder="admin@madeleineluciacandle.com"
                   className="w-full border border-border bg-card px-4 py-3 text-sm outline-none focus:border-midnight"
                 />
               </label>
@@ -188,9 +187,10 @@ function AdminPortalPage() {
 
             <label className="block">
               <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[.15em] text-charcoal">
-                {isSupabaseConfigured ? "Password / Studio Passcode" : "Studio Passcode"}
+                Password
               </span>
               <input
+                required
                 type="password"
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
@@ -206,21 +206,14 @@ function AdminPortalPage() {
               disabled={signingIn}
               className="flex w-full items-center justify-center gap-2 bg-midnight py-3.5 text-[10px] font-semibold uppercase tracking-[.18em] text-primary-foreground transition hover:bg-earth disabled:opacity-60"
             >
-              <Lock size={13} /> {signingIn ? "Signing In..." : "Sign In to Dashboard"}
+              <Lock size={13} /> {signingIn ? "Signing In..." : "Sign In to Admin Panel"}
             </button>
           </form>
 
-          <div className="mt-5 border-t border-border pt-5 text-center">
-            <button
-              type="button"
-              onClick={grantLocalPreviewAccess}
-              className="w-full border border-midnight bg-powder/45 py-3 text-[10px] font-semibold uppercase tracking-[.16em] text-midnight transition hover:bg-midnight hover:text-primary-foreground"
-            >
-              Quick Enter Studio Admin
-            </button>
+          <div className="mt-5 border-t border-border pt-4 text-center">
             <Link
               to="/"
-              className="mt-4 inline-block text-xs text-muted-foreground underline underline-offset-4 hover:text-midnight"
+              className="inline-block text-xs text-muted-foreground underline underline-offset-4 hover:text-midnight"
             >
               ← Return to Storefront
             </Link>
@@ -239,6 +232,12 @@ function AdminPortalPage() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "orders", label: "Orders", icon: ShoppingBag, badge: openOrderCount },
     { id: "products", label: "Products & Stock", icon: Package },
+    {
+      id: "coupons",
+      label: "Coupons & Promos",
+      icon: Tag,
+      badge: state.promoCodes.filter((p) => p.active).length,
+    },
     { id: "customers", label: "Customers & Inbox", icon: Users, badge: newInquiryCount },
     { id: "stripe", label: "Supabase & Stripe", icon: CreditCard },
   ];
@@ -375,12 +374,18 @@ function AdminPortalPage() {
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 font-semibold uppercase tracking-wider ${
                     isSupabaseConfigured
-                      ? "bg-emerald-100 text-emerald-900"
+                      ? state.cloudAuthActive
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-sky-100 text-sky-900"
                       : "bg-amber-100 text-amber-900"
                   }`}
                 >
                   <Database size={10} />
-                  {isSupabaseConfigured ? "Supabase Connected" : "Supabase Keys Pending"}
+                  {isSupabaseConfigured
+                    ? state.cloudAuthActive
+                      ? "Supabase Cloud Write Active"
+                      : "Supabase Connected (Read + Local Admin)"
+                    : "Supabase Pending"}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 font-semibold uppercase tracking-wider ${
@@ -414,6 +419,15 @@ function AdminPortalPage() {
           </div>
         </header>
 
+        {isSupabaseConfigured && !state.cloudAuthActive && (
+          <div className="border-b border-sky-200 bg-sky-50 px-5 py-2.5 text-xs text-sky-950 md:px-8">
+            <strong>Notice:</strong> Signed in with temporary studio password. To save order &amp;
+            product edits permanently into Supabase Cloud across all browsers, add your Admin user
+            in <strong>Supabase → Authentication → Users</strong> and sign in with email &amp;
+            password.
+          </div>
+        )}
+
         <main className="flex-1 p-5 md:p-8 lg:p-10">
           <div className="mx-auto max-w-6xl">
             {activeTab === "overview" && (
@@ -432,6 +446,7 @@ function AdminPortalPage() {
               />
             )}
             {activeTab === "products" && <AdminProductsTab />}
+            {activeTab === "coupons" && <AdminCouponsTab />}
             {activeTab === "customers" && <AdminCustomersTab />}
             {activeTab === "stripe" && <AdminStripeSettingsTab />}
           </div>

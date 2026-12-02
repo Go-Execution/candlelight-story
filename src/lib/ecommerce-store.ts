@@ -189,6 +189,7 @@ export interface EcommerceState {
   settings: StoreSettings;
   toastMessage: string;
   supabaseSynced: boolean;
+  cloudAuthActive: boolean;
 }
 
 export const INITIAL_PRODUCTS: Product[] = [
@@ -787,6 +788,7 @@ const DEFAULT_STATE: EcommerceState = {
   settings: INITIAL_SETTINGS,
   toastMessage: "",
   supabaseSynced: false,
+  cloudAuthActive: false,
 };
 
 let currentState: EcommerceState = DEFAULT_STATE;
@@ -869,13 +871,16 @@ export async function syncFromSupabase() {
 
     await refreshAdminCloudData();
   } catch {
-    // Keep local state if tables are not created yet
+    // Keep local state if tables are unavailable
   }
 }
 
 export async function refreshAdminCloudData() {
   if (!supabase) return;
   try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const isAuthed = Boolean(sessionData.session);
+
     const [ordersRes, inqRes, subRes] = await Promise.all([
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
       supabase.from("customer_inquiries").select("*").order("created_at", { ascending: false }),
@@ -889,27 +894,26 @@ export async function refreshAdminCloudData() {
     const hasInq = !inqRes.error && Array.isArray(inqRes.data);
     const hasSubs = !subRes.error && Array.isArray(subRes.data);
 
-    if (hasOrders || hasInq || hasSubs) {
-      updateState((prev) => ({
-        ...prev,
-        orders:
-          hasOrders && ordersRes.data
-            ? (ordersRes.data as DbOrderRow[]).map(mapOrderFromRow)
-            : prev.orders,
-        inquiries:
-          hasInq && inqRes.data
-            ? (inqRes.data as DbInquiryRow[]).map(mapInquiryFromRow)
-            : prev.inquiries,
-        subscribers:
-          hasSubs && subRes.data
-            ? (subRes.data as Array<{ email: string; joined_at: string }>).map((s) => ({
-                email: s.email,
-                joinedAt: s.joined_at,
-              }))
-            : prev.subscribers,
-        supabaseSynced: true,
-      }));
-    }
+    updateState((prev) => ({
+      ...prev,
+      cloudAuthActive: isAuthed,
+      orders:
+        hasOrders && ordersRes.data
+          ? (ordersRes.data as DbOrderRow[]).map(mapOrderFromRow)
+          : prev.orders,
+      inquiries:
+        hasInq && inqRes.data
+          ? (inqRes.data as DbInquiryRow[]).map(mapInquiryFromRow)
+          : prev.inquiries,
+      subscribers:
+        hasSubs && subRes.data
+          ? (subRes.data as Array<{ email: string; joined_at: string }>).map((s) => ({
+              email: s.email,
+              joinedAt: s.joined_at,
+            }))
+          : prev.subscribers,
+      supabaseSynced: isAuthed ? true : prev.supabaseSynced,
+    }));
   } catch {
     // Silent fallback when anon user has no admin SELECT rights
   }
@@ -936,7 +940,6 @@ export async function lookupCloudOrder(
     });
     if (!error && Array.isArray(data) && data[0]) {
       const mapped = mapOrderFromRow(data[0] as DbOrderRow);
-      // Merge into local cache so UI stays reactive
       updateState((prev) => {
         const exists = prev.orders.some((o) => o.id === mapped.id);
         return {
@@ -1020,6 +1023,7 @@ export function hydrateEcommerceStore() {
       cartDrawerOpen: false,
       toastMessage: "",
       supabaseSynced: false,
+      cloudAuthActive: false,
     };
     emitChange();
   } else {
@@ -1134,7 +1138,7 @@ export function showStoreToast(message: string) {
   updateState((prev) => ({ ...prev, toastMessage: message }), false);
   toastTimer = setTimeout(() => {
     updateState((prev) => ({ ...prev, toastMessage: "" }), false);
-  }, 2600);
+  }, 2800);
 }
 
 export function setCartDrawerOpen(open: boolean) {
@@ -1308,19 +1312,106 @@ export async function createStoreOrder(input: CreateOrderInput): Promise<Order |
   const { lines, subtotal } = getHydratedCart(currentState);
   if (lines.length === 0) return null;
 
-  const promoResult = evaluatePromoCode(input.promoCode, subtotal, currentState);
+  return persistNewOrder({
+    customer: input.customer,
+    shippingAddress: input.shippingAddress,
+    orderItems: lines.map((line) => ({
+      productId: line.product.id,
+      sku: line.product.sku,
+      name: line.product.name,
+      fragrance: line.product.fragrance,
+      size: line.product.size,
+      price: line.product.price,
+      quantity: line.quantity,
+      image: line.product.image,
+    })),
+    subtotal,
+    shippingMethod: input.shippingMethod,
+    promoCode: input.promoCode,
+    giftNote: input.giftNote,
+    paymentMethod: input.paymentMethod,
+    paymentStatus: input.paymentStatus,
+    stripePaymentLinkUrl: input.stripePaymentLinkUrl,
+    clearShoppingBag: input.clearShoppingBag !== false,
+    manualSourceLabel: "",
+  });
+}
+
+export interface CreateManualOrderInput {
+  customer: OrderCustomer;
+  shippingAddress: ShippingAddress;
+  items: Array<{ productId: number; quantity: number }>;
+  shippingMethod: ShippingMethodType;
+  promoCode: string;
+  giftNote: string;
+  paymentStatus: PaymentStatus;
+  internalNotes?: string;
+}
+
+export async function createManualOrder(input: CreateManualOrderInput): Promise<Order | null> {
+  const orderItems: OrderLineItem[] = [];
+  for (const row of input.items) {
+    const product = currentState.products.find((p) => p.id === row.productId);
+    if (product && row.quantity > 0) {
+      orderItems.push({
+        productId: product.id,
+        sku: product.sku,
+        name: product.name,
+        fragrance: product.fragrance,
+        size: product.size,
+        price: product.price,
+        quantity: row.quantity,
+        image: product.image,
+      });
+    }
+  }
+  if (orderItems.length === 0) return null;
+
+  const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+
+  return persistNewOrder({
+    customer: input.customer,
+    shippingAddress: input.shippingAddress,
+    orderItems,
+    subtotal,
+    shippingMethod: input.shippingMethod,
+    promoCode: input.promoCode,
+    giftNote: input.giftNote,
+    paymentMethod: "stripe_checkout",
+    paymentStatus: input.paymentStatus,
+    stripePaymentLinkUrl: "",
+    clearShoppingBag: false,
+    manualSourceLabel: input.internalNotes?.trim() || "Created manually in Studio Admin",
+  });
+}
+
+async function persistNewOrder(params: {
+  customer: OrderCustomer;
+  shippingAddress: ShippingAddress;
+  orderItems: OrderLineItem[];
+  subtotal: number;
+  shippingMethod: ShippingMethodType;
+  promoCode: string;
+  giftNote: string;
+  paymentMethod: PaymentMethodType;
+  paymentStatus: PaymentStatus;
+  stripePaymentLinkUrl: string;
+  clearShoppingBag: boolean;
+  manualSourceLabel: string;
+}): Promise<Order> {
+  const promoResult = evaluatePromoCode(params.promoCode, params.subtotal, currentState);
   const discountAmount = promoResult.valid ? promoResult.discountAmount : 0;
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const discountedSubtotal = Math.max(0, params.subtotal - discountAmount);
 
   const settings = currentState.settings;
   let shippingCost =
-    input.shippingMethod === "express"
+    params.shippingMethod === "express"
       ? settings.expressShippingRate
       : settings.standardShippingRate;
 
   if (
-    input.shippingMethod === "standard" &&
-    (subtotal >= settings.freeShippingThreshold || promoResult.freeShipping)
+    params.shippingMethod === "standard" &&
+    (params.subtotal >= settings.freeShippingThreshold || promoResult.freeShipping)
   ) {
     shippingCost = 0;
   }
@@ -1329,7 +1420,6 @@ export async function createStoreOrder(input: CreateOrderInput): Promise<Order |
     Math.round(discountedSubtotal * (settings.taxRatePercent / 100) * 100) / 100;
   const total = Math.round((discountedSubtotal + shippingCost + taxAmount) * 100) / 100;
 
-  // Collision-safe order ID across concurrent cloud guests
   const stamp = Date.now().toString().slice(-5);
   const rand = Math.floor(10 + Math.random() * 90);
   const orderId = isSupabaseConfigured
@@ -1344,71 +1434,60 @@ export async function createStoreOrder(input: CreateOrderInput): Promise<Order |
 
   const now = new Date().toISOString();
   const randomHex = Math.random().toString(16).slice(2, 14);
-  const stripeSessionId =
-    input.paymentMethod === "stripe_payment_link"
+  const stripeSessionId = params.manualSourceLabel
+    ? `manual_${randomHex}`
+    : params.paymentMethod === "stripe_payment_link"
       ? `plink_${randomHex}`
       : `cs_pending_${randomHex}`;
-
-  const orderItems: OrderLineItem[] = lines.map((line) => ({
-    productId: line.product.id,
-    sku: line.product.sku,
-    name: line.product.name,
-    fragrance: line.product.fragrance,
-    size: line.product.size,
-    price: line.product.price,
-    quantity: line.quantity,
-    image: line.product.image,
-  }));
 
   const newOrder: Order = {
     id: orderId,
     createdAt: now,
     updatedAt: now,
-    customer: input.customer,
-    shippingAddress: input.shippingAddress,
-    items: orderItems,
-    shippingMethod: input.shippingMethod,
-    subtotal,
+    customer: params.customer,
+    shippingAddress: params.shippingAddress,
+    items: params.orderItems,
+    shippingMethod: params.shippingMethod,
+    subtotal: params.subtotal,
     discountCode: promoResult.valid && promoResult.promo ? promoResult.promo.code : "",
     discountAmount,
     shippingCost,
     taxAmount,
     total,
-    giftNote: input.giftNote.trim(),
+    giftNote: params.giftNote.trim(),
     orderStatus: "pending",
-    paymentStatus: input.paymentStatus,
-    paymentMethod: input.paymentMethod,
+    paymentStatus: params.paymentStatus,
+    paymentMethod: params.paymentMethod,
     stripeSessionId,
-    stripePaymentLinkUrl: input.stripePaymentLinkUrl,
+    stripePaymentLinkUrl: params.stripePaymentLinkUrl,
     trackingCarrier: "",
     trackingNumber: "",
-    internalNotes: "",
+    internalNotes: params.manualSourceLabel,
     timeline: [
       {
         id: `evt-${orderId}-1`,
         status: "pending",
-        label:
-          input.paymentStatus === "paid"
+        label: params.manualSourceLabel
+          ? "Manual Studio Order Created"
+          : params.paymentStatus === "paid"
             ? "Order Placed & Paid via Stripe"
             : "Order Created — Redirected to Stripe Checkout",
         note:
-          input.paymentStatus === "paid"
-            ? `Payment authorized (${formatMoney(total)}). Queued for studio fulfillment.`
-            : `Order total ${formatMoney(total)}. Awaiting Stripe payment completion.`,
+          params.paymentStatus === "paid"
+            ? `Payment confirmed (${formatMoney(total)}). Queued for studio fulfillment.`
+            : `Order total ${formatMoney(total)}. Awaiting payment completion.`,
         timestamp: now,
       },
     ],
   };
 
-  const shouldClear = input.clearShoppingBag !== false;
-
   updateState((prev) => ({
     ...prev,
     orders: [newOrder, ...prev.orders],
-    cart: shouldClear ? [] : prev.cart,
+    cart: params.clearShoppingBag ? [] : prev.cart,
     cartDrawerOpen: false,
     products: prev.products.map((prod) => {
-      const ordered = orderItems.find((item) => item.productId === prod.id);
+      const ordered = params.orderItems.find((item) => item.productId === prod.id);
       if (!ordered) return prod;
       return { ...prod, stock: Math.max(0, prod.stock - ordered.quantity) };
     }),
@@ -1425,7 +1504,7 @@ export async function createStoreOrder(input: CreateOrderInput): Promise<Order |
   if (supabase) {
     try {
       await supabase.from("orders").insert(mapOrderToRow(newOrder));
-      for (const item of orderItems) {
+      for (const item of params.orderItems) {
         await supabase.rpc("decrement_product_stock", {
           p_product_id: item.productId,
           p_qty: item.quantity,
@@ -1518,7 +1597,118 @@ export function updateOrderStatus(
         timeline: snapshot.timeline,
         updated_at: now,
       })
+      .eq("id", orderId)
+      .then(({ error }) => {
+        if (error) {
+          showStoreToast("Saved locally — sign in with Supabase Admin email to sync cloud DB");
+        }
+      });
+  }
+}
+
+export function cancelOrderAndRestock(orderId: string, markRefunded: boolean) {
+  const order = currentState.orders.find((o) => o.id === orderId);
+  if (!order) return;
+
+  const alreadyCancelled = order.orderStatus === "cancelled";
+  const now = new Date().toISOString();
+  let updatedRef: Order | null = null;
+
+  updateState((prev) => ({
+    ...prev,
+    products: alreadyCancelled
+      ? prev.products
+      : prev.products.map((prod) => {
+          const line = order.items.find((i) => i.productId === prod.id);
+          if (!line) return prod;
+          return { ...prod, stock: prod.stock + line.quantity };
+        }),
+    orders: prev.orders.map((o) => {
+      if (o.id !== orderId) return o;
+      const nextPayment: PaymentStatus = markRefunded ? "refunded" : o.paymentStatus;
+      const nextOrder: Order = {
+        ...o,
+        orderStatus: "cancelled",
+        paymentStatus: nextPayment,
+        updatedAt: now,
+        timeline: [
+          ...o.timeline,
+          {
+            id: `evt-${orderId}-cancel-${Date.now()}`,
+            status: "cancelled",
+            label: markRefunded ? "Cancelled & Marked Refunded" : "Order Cancelled",
+            note: alreadyCancelled
+              ? "Cancellation details updated."
+              : "Order cancelled and candle quantities returned to inventory.",
+            timestamp: now,
+          },
+        ],
+      };
+      updatedRef = nextOrder;
+      return nextOrder;
+    }),
+  }));
+
+  if (supabase && updatedRef) {
+    const snap = updatedRef as Order;
+    void supabase
+      .from("orders")
+      .update({
+        order_status: "cancelled",
+        payment_status: snap.paymentStatus,
+        timeline: snap.timeline,
+        updated_at: now,
+      })
       .eq("id", orderId);
+
+    if (!alreadyCancelled) {
+      for (const line of order.items) {
+        const prod = currentState.products.find((p) => p.id === line.productId);
+        if (prod) {
+          void supabase
+            .from("products")
+            .update({ stock: prod.stock, updated_at: now })
+            .eq("id", prod.id);
+        }
+      }
+    }
+  }
+}
+
+export function updateOrderCustomerAndAddress(
+  orderId: string,
+  customer: OrderCustomer,
+  shippingAddress: ShippingAddress,
+) {
+  const now = new Date().toISOString();
+  updateState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, customer, shippingAddress, updatedAt: now } : o,
+    ),
+  }));
+
+  if (supabase) {
+    void supabase
+      .from("orders")
+      .update({
+        customer_name: customer.fullName.trim(),
+        customer_email: customer.email.trim(),
+        shipping_address: shippingAddress,
+        updated_at: now,
+      })
+      .eq("id", orderId);
+  }
+}
+
+export function deleteOrder(orderId: string) {
+  updateState((prev) => ({
+    ...prev,
+    orders: prev.orders.filter((o) => o.id !== orderId),
+  }));
+
+  if (supabase) {
+    void supabase.from("orders").delete().eq("id", orderId);
   }
 }
 
@@ -1592,6 +1782,7 @@ export function updateOrderTracking(
 
 export function saveProduct(productInput: Omit<Product, "id"> & { id?: number }): Product {
   let savedProduct: Product | null = null;
+  const isNew = typeof productInput.id !== "number";
 
   updateState((prev) => {
     const existingId = productInput.id;
@@ -1625,9 +1816,31 @@ export function saveProduct(productInput: Omit<Product, "id"> & { id?: number })
   const finalProduct = savedProduct ?? ({ ...productInput, id: 1 } as Product);
 
   if (supabase) {
-    void supabase
-      .from("products")
-      .upsert(mapProductToRow(finalProduct), { onConflict: "slug" });
+    const rowPayload = mapProductToRow(finalProduct);
+    if (isNew) {
+      // Omit client placeholder id so Postgres sequence assigns real id
+      const { id: _ignoredId, ...insertPayload } = rowPayload;
+      void supabase
+        .from("products")
+        .insert(insertPayload)
+        .select("*")
+        .single()
+        .then(({ data, error }) => {
+          if (!error && data) {
+            const dbProd = mapProductFromRow(data as DbProductRow);
+            updateState((prev) => ({
+              ...prev,
+              products: prev.products.map((p) =>
+                p.slug === dbProd.slug ? dbProd : p,
+              ),
+            }));
+          }
+        });
+    } else {
+      void supabase
+        .from("products")
+        .upsert(rowPayload, { onConflict: "slug" });
+    }
   }
 
   return finalProduct;
