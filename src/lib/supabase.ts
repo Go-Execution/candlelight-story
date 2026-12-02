@@ -293,14 +293,14 @@ export function mapSettingsFromRow(row: DbSettingsRow): StoreSettings {
       typeof extra.freeShippingEnabled === "boolean" ? extra.freeShippingEnabled : true,
     standardShippingEnabled:
       typeof extra.standardShippingEnabled === "boolean" ? extra.standardShippingEnabled : true,
-    standardShippingLabel: extra.standardShippingLabel || "Standard Studio Ground",
+    standardShippingLabel: extra.standardShippingLabel || "Standard Shipping",
     standardShippingEta: extra.standardShippingEta || "Carefully cushioned packaging • 3–5 business days",
-    standardShippingRate: Number(row.standard_shipping_rate ?? 5),
+    standardShippingRate: Number(row.standard_shipping_rate ?? 10),
     expressShippingEnabled:
       typeof extra.expressShippingEnabled === "boolean" ? extra.expressShippingEnabled : true,
-    expressShippingLabel: extra.expressShippingLabel || "Express Priority Air",
+    expressShippingLabel: extra.expressShippingLabel || "Priority Shipping",
     expressShippingEta: extra.expressShippingEta || "Priority studio dispatch • 1–2 business days",
-    expressShippingRate: Number(row.express_shipping_rate ?? 12),
+    expressShippingRate: Number(row.express_shipping_rate ?? 15),
     shippingHandlingTime: extra.shippingHandlingTime || "Ships within 1–2 business days",
     defaultCarrier: extra.defaultCarrier || "USPS",
     shippingCountries:

@@ -233,8 +233,8 @@ export async function handleApiRequest(
         "shipping_options[0][shipping_rate_data][display_name]",
         body.shippingDisplayName ||
           (body.shippingMethod === "express"
-            ? "Express Priority Air (1–2 business days)"
-            : "Standard Studio Ground (3–5 business days)"),
+            ? "Priority Shipping (1–2 business days)"
+            : "Standard Shipping (3–5 business days)"),
       );
 
       const discountAmount = body.discountAmount ?? 0;
