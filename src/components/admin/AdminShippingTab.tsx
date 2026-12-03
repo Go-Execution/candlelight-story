@@ -442,7 +442,7 @@ export function AdminShippingTab() {
                 type="number"
                 min="0"
                 max="30"
-                step="0.1"
+                step="0.001"
                 value={taxRate}
                 onChange={(e) => setTaxRate(e.target.value)}
                 className="w-40 border border-border bg-ivory px-3.5 py-2.5 font-semibold outline-none focus:border-midnight"

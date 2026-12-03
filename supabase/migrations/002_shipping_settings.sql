@@ -1,11 +1,15 @@
--- Migration 002: Extend store_settings with custom shipping options & set $10 Standard / $15 Priority
+-- Migration 002: Extend store_settings, set $10 Standard / $15 Priority, 8.875% Sales Tax, & secure order lookup
 alter table public.store_settings
   add column if not exists shipping_config jsonb not null default '{}'::jsonb;
+
+alter table public.store_settings
+  alter column tax_rate_percent type numeric(6,3);
 
 update public.store_settings
 set
   standard_shipping_rate = 10.00,
   express_shipping_rate = 15.00,
+  tax_rate_percent = 8.875,
   shipping_config = jsonb_build_object(
     'standardShippingEnabled', true,
     'standardShippingLabel', 'Standard Shipping',

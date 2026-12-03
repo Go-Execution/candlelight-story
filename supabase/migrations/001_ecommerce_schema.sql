@@ -102,7 +102,7 @@ create table if not exists public.store_settings (
   free_shipping_threshold numeric(10,2) not null default 50.00,
   standard_shipping_rate numeric(10,2) not null default 10.00,
   express_shipping_rate numeric(10,2) not null default 15.00,
-  tax_rate_percent numeric(5,2) not null default 0.00,
+  tax_rate_percent numeric(6,3) not null default 8.875,
   announcement_text text not null default 'Complimentary U.S. Shipping on Orders Over $50 • Hand-Poured in Small Batches',
   announcement_enabled boolean not null default true,
   stripe_checkout_mode text not null default 'stripe_checkout_preview',

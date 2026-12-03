@@ -307,7 +307,7 @@ export function mapSettingsFromRow(row: DbSettingsRow): StoreSettings {
       Array.isArray(extra.shippingCountries) && extra.shippingCountries.length > 0
         ? extra.shippingCountries
         : ["United States", "Canada"],
-    taxRatePercent: Number(row.tax_rate_percent ?? 0),
+    taxRatePercent: Number(row.tax_rate_percent ?? 8.875),
     announcementText: row.announcement_text ?? "",
     announcementEnabled: Boolean(row.announcement_enabled),
     stripeCheckoutMode: row.stripe_checkout_mode || "stripe_checkout_preview",

@@ -465,7 +465,7 @@ export const INITIAL_SETTINGS: StoreSettings = {
   shippingHandlingTime: "Ships within 1–2 business days",
   defaultCarrier: "USPS",
   shippingCountries: ["United States", "Canada"],
-  taxRatePercent: 0,
+  taxRatePercent: 8.875,
   announcementText:
     "Complimentary U.S. Shipping on Orders Over $50 • Hand-Poured in Small Batches",
   announcementEnabled: true,
