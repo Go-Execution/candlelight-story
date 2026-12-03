@@ -310,11 +310,29 @@ export function StoreFooter({ isHome = false }: { isHome?: boolean }) {
         </div>
       </div>
 
-      <div className="mx-auto mt-7 flex max-w-7xl flex-wrap items-center justify-between gap-3 text-[10px] text-primary-foreground/50">
-        <span>© Madeleine Lucia Candle LLC. All rights reserved.</span>
-        <span className="flex items-center gap-1.5">
-          <ShieldCheck size={13} className="text-dusty" /> Secure Checkout Powered by Stripe
-        </span>
+      <div className="mx-auto mt-8 flex max-w-7xl flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/shipping-policy"
+            className="inline-flex items-center justify-center border border-primary-foreground/35 bg-primary-foreground/5 px-5 py-2.5 text-[11px] font-medium uppercase tracking-[.18em] text-primary-foreground transition hover:border-primary-foreground hover:bg-primary-foreground hover:text-midnight"
+          >
+            Shipping Policies
+          </Link>
+          <Link
+            to="/return-refund-policy"
+            className="inline-flex items-center justify-center border border-primary-foreground/35 bg-primary-foreground/5 px-5 py-2.5 text-[11px] font-medium uppercase tracking-[.18em] text-primary-foreground transition hover:border-primary-foreground hover:bg-primary-foreground hover:text-midnight"
+          >
+            Return and Refund Policies
+          </Link>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-[10px] text-primary-foreground/55">
+          <span>© Madeleine Lucia Candle LLC. All rights reserved.</span>
+          <span className="hidden text-primary-foreground/25 sm:inline">|</span>
+          <span className="flex items-center gap-1.5">
+            <ShieldCheck size={13} className="text-dusty" /> Secure Checkout Powered by Stripe
+          </span>
+        </div>
       </div>
     </footer>
   );

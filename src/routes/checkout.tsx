@@ -592,6 +592,22 @@ function CheckoutPage() {
                 <ShieldCheck size={14} className="text-earth" /> 256-bit TLS encrypted Stripe
                 checkout & live order tracking
               </p>
+
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] text-muted-foreground">
+                <Link
+                  to="/shipping-policy"
+                  className="underline underline-offset-4 transition hover:text-midnight"
+                >
+                  Shipping Policies
+                </Link>
+                <span aria-hidden="true">•</span>
+                <Link
+                  to="/return-refund-policy"
+                  className="underline underline-offset-4 transition hover:text-midnight"
+                >
+                  Return and Refund Policies
+                </Link>
+              </div>
             </section>
           </div>
 

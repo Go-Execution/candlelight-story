@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as ReturnRefundPolicyRouteImport } from './routes/return-refund-policy'
+import { Route as ShippingPolicyRouteImport } from './routes/shipping-policy'
 import { Route as TrackOrderRouteImport } from './routes/track-order'
 import { Route as OrderConfirmationOrderIdRouteImport } from './routes/order-confirmation.$orderId'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
@@ -29,6 +31,16 @@ const AdminRoute = AdminRouteImport.update({
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReturnRefundPolicyRoute = ReturnRefundPolicyRouteImport.update({
+  id: '/return-refund-policy',
+  path: '/return-refund-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShippingPolicyRoute = ShippingPolicyRouteImport.update({
+  id: '/shipping-policy',
+  path: '/shipping-policy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrackOrderRoute = TrackOrderRouteImport.update({
@@ -52,6 +64,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/checkout': typeof CheckoutRoute
+  '/return-refund-policy': typeof ReturnRefundPolicyRoute
+  '/shipping-policy': typeof ShippingPolicyRoute
   '/track-order': typeof TrackOrderRoute
   '/order-confirmation/$orderId': typeof OrderConfirmationOrderIdRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -60,6 +74,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/checkout': typeof CheckoutRoute
+  '/return-refund-policy': typeof ReturnRefundPolicyRoute
+  '/shipping-policy': typeof ShippingPolicyRoute
   '/track-order': typeof TrackOrderRoute
   '/order-confirmation/$orderId': typeof OrderConfirmationOrderIdRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -69,6 +85,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/checkout': typeof CheckoutRoute
+  '/return-refund-policy': typeof ReturnRefundPolicyRoute
+  '/shipping-policy': typeof ShippingPolicyRoute
   '/track-order': typeof TrackOrderRoute
   '/order-confirmation/$orderId': typeof OrderConfirmationOrderIdRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -79,6 +97,8 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/checkout'
+    | '/return-refund-policy'
+    | '/shipping-policy'
     | '/track-order'
     | '/order-confirmation/$orderId'
     | '/product/$slug'
@@ -87,6 +107,8 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/checkout'
+    | '/return-refund-policy'
+    | '/shipping-policy'
     | '/track-order'
     | '/order-confirmation/$orderId'
     | '/product/$slug'
@@ -95,6 +117,8 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/checkout'
+    | '/return-refund-policy'
+    | '/shipping-policy'
     | '/track-order'
     | '/order-confirmation/$orderId'
     | '/product/$slug'
@@ -104,6 +128,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   CheckoutRoute: typeof CheckoutRoute
+  ReturnRefundPolicyRoute: typeof ReturnRefundPolicyRoute
+  ShippingPolicyRoute: typeof ShippingPolicyRoute
   TrackOrderRoute: typeof TrackOrderRoute
   OrderConfirmationOrderIdRoute: typeof OrderConfirmationOrderIdRoute
   ProductSlugRoute: typeof ProductSlugRoute
@@ -130,6 +156,20 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/checkout'
       preLoaderRoute: typeof CheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/return-refund-policy': {
+      id: '/return-refund-policy'
+      path: '/return-refund-policy'
+      fullPath: '/return-refund-policy'
+      preLoaderRoute: typeof ReturnRefundPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shipping-policy': {
+      id: '/shipping-policy'
+      path: '/shipping-policy'
+      fullPath: '/shipping-policy'
+      preLoaderRoute: typeof ShippingPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/track-order': {
@@ -160,6 +200,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   CheckoutRoute: CheckoutRoute,
+  ReturnRefundPolicyRoute: ReturnRefundPolicyRoute,
+  ShippingPolicyRoute: ShippingPolicyRoute,
   TrackOrderRoute: TrackOrderRoute,
   OrderConfirmationOrderIdRoute: OrderConfirmationOrderIdRoute,
   ProductSlugRoute: ProductSlugRoute,
