@@ -993,18 +993,18 @@ export function AdminStripeSettingsTab() {
         </div>
       </div>
 
-      {/* Reset Demo Data */}
+      {/* Reset Local Browser Cache */}
       <div className="flex items-center justify-between border border-border bg-cream/60 p-5 text-xs">
         <div>
           <p className="font-semibold text-midnight">Reset Local Cache Data</p>
           <p className="text-muted-foreground">
-            Clear local browser cache and reload from Supabase / initial defaults.
+            Clear local browser cache and reload fresh data from Supabase.
           </p>
         </div>
         <button
           type="button"
           onClick={() => {
-            if (window.confirm("Reset local browser cache back to defaults?")) {
+            if (window.confirm("Clear local browser cache and reload fresh store state?")) {
               resetStoreToDefaults();
               showStoreToast("Local store cache reset");
             }

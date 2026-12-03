@@ -45,6 +45,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Madeleine Lucia Candle Co. — Light a Moment" },
       { property: "og:description", content: "Handcrafted moments, made to be felt." },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://madeleineluciacandle.com" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),

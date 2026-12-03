@@ -84,6 +84,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Madeleine Lucia Candle Co." },
       { property: "og:description", content: "Light a moment. Feel everything. Discover handcrafted candle experiences." },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://madeleineluciacandle.com" },
+      { property: "og:site_name", content: "Madeleine Lucia Candle Co." },
       { name: "twitter:card", content: "summary_large_image" },
           ],
     links: [

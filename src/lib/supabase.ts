@@ -325,6 +325,7 @@ export interface CheckoutSessionRequest {
   orderId: string;
   customerEmail: string;
   items: Array<{
+    productId?: number;
     name: string;
     fragrance: string;
     size: string;

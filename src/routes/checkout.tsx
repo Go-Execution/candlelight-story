@@ -194,6 +194,7 @@ function CheckoutPage() {
         orderId: created.id,
         customerEmail: created.customer.email,
         items: lines.map((l) => ({
+          productId: l.product.id,
           name: l.product.name,
           fragrance: l.product.fragrance,
           size: l.product.size,
@@ -222,7 +223,15 @@ function CheckoutPage() {
         return;
       }
 
-      // 4. Fallback when STRIPE_SECRET_KEY hasn't been added to .env.local yet
+      // 4. Production safeguard: do not mark unpaid order paid when Stripe server key is missing in production
+      if (import.meta.env.PROD) {
+        setIsRedirectingStripe(false);
+        setCheckoutError(
+          "Payment gateway is temporarily unavailable. Please verify Stripe server keys are configured in your hosting environment.",
+        );
+        return;
+      }
+
       updateOrderPaymentStatus(created.id, "paid");
       clearCart();
       void navigate({

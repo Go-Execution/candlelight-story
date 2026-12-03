@@ -17,3 +17,19 @@ set
   ),
   updated_at = now()
 where id = 1;
+
+-- Production security: Require email verification for public order lookup
+create or replace function public.lookup_order(p_order_id text, p_email text default null)
+returns setof public.orders
+language sql
+security definer
+set search_path = public
+as $$
+  select *
+  from public.orders
+  where upper(id) = upper(trim(p_order_id))
+    and p_email is not null
+    and trim(p_email) <> ''
+    and lower(customer_email) = lower(trim(p_email))
+  limit 1;
+$$;

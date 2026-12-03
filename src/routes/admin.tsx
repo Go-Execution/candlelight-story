@@ -361,6 +361,26 @@ function AdminPortalPage() {
                 );
               })}
             </nav>
+            <div className="space-y-2 border-t border-primary-foreground/15 p-4">
+              <Link
+                to="/"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex w-full items-center justify-between border border-primary-foreground/25 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[.15em] text-primary-foreground"
+              >
+                <span>Live Storefront</span>
+                <ExternalLink size={13} />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  void handleLogout();
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2 text-xs text-primary-foreground/75"
+              >
+                <LogOut size={14} /> Lock Admin
+              </button>
+            </div>
           </aside>
         </div>
       )}

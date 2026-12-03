@@ -793,18 +793,26 @@ export const INITIAL_INQUIRIES: CustomerInquiry[] = [
 
 const STORAGE_KEY = "mlc_ecommerce_v1";
 const LEGACY_CART_KEY = "cart";
+const DEMO_ORDER_IDS = new Set(["MLC-1041", "MLC-1042", "MLC-1043", "MLC-1044", "MLC-1045"]);
+const DEMO_INQUIRY_IDS = new Set(["INQ-200", "INQ-201"]);
+const DEMO_SUBSCRIBER_EMAILS = new Set([
+  "camille.laurent@example.com",
+  "simone.b@example.com",
+]);
 
 const DEFAULT_STATE: EcommerceState = {
   products: INITIAL_PRODUCTS,
   cart: [],
   cartDrawerOpen: false,
-  orders: INITIAL_ORDERS,
+  orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
   promoCodes: INITIAL_PROMO_CODES,
-  inquiries: INITIAL_INQUIRIES,
-  subscribers: [
-    { email: "camille.laurent@example.com", joinedAt: "2026-11-20T10:00:00.000Z" },
-    { email: "simone.b@example.com", joinedAt: "2026-11-15T18:52:00.000Z" },
-  ],
+  inquiries: isSupabaseConfigured ? [] : INITIAL_INQUIRIES,
+  subscribers: isSupabaseConfigured
+    ? []
+    : [
+        { email: "camille.laurent@example.com", joinedAt: "2026-11-20T10:00:00.000Z" },
+        { email: "simone.b@example.com", joinedAt: "2026-11-15T18:52:00.000Z" },
+      ],
   settings: INITIAL_SETTINGS,
   toastMessage: "",
   supabaseSynced: false,
@@ -1024,6 +1032,25 @@ export function hydrateEcommerceStore() {
 
   const saved = parseSavedState(window.localStorage.getItem(STORAGE_KEY));
   if (saved) {
+    const rawOrders = Array.isArray(saved.orders) ? saved.orders : DEFAULT_STATE.orders;
+    const rawInquiries = Array.isArray(saved.inquiries)
+      ? saved.inquiries
+      : DEFAULT_STATE.inquiries;
+    const rawSubscribers = Array.isArray(saved.subscribers)
+      ? saved.subscribers
+      : DEFAULT_STATE.subscribers;
+
+    // Strip placeholder demo fixtures once live Supabase is configured
+    const cleanOrders = isSupabaseConfigured
+      ? rawOrders.filter((o) => !DEMO_ORDER_IDS.has(o.id))
+      : rawOrders;
+    const cleanInquiries = isSupabaseConfigured
+      ? rawInquiries.filter((i) => !DEMO_INQUIRY_IDS.has(i.id))
+      : rawInquiries;
+    const cleanSubscribers = isSupabaseConfigured
+      ? rawSubscribers.filter((s) => !DEMO_SUBSCRIBER_EMAILS.has(s.email.toLowerCase()))
+      : rawSubscribers;
+
     currentState = {
       ...DEFAULT_STATE,
       products:
@@ -1031,12 +1058,10 @@ export function hydrateEcommerceStore() {
           ? saved.products
           : INITIAL_PRODUCTS,
       cart: Array.isArray(saved.cart) ? saved.cart : [],
-      orders: Array.isArray(saved.orders) ? saved.orders : INITIAL_ORDERS,
+      orders: cleanOrders,
       promoCodes: Array.isArray(saved.promoCodes) ? saved.promoCodes : INITIAL_PROMO_CODES,
-      inquiries: Array.isArray(saved.inquiries) ? saved.inquiries : INITIAL_INQUIRIES,
-      subscribers: Array.isArray(saved.subscribers)
-        ? saved.subscribers
-        : DEFAULT_STATE.subscribers,
+      inquiries: cleanInquiries,
+      subscribers: cleanSubscribers,
       settings: saved.settings
         ? { ...INITIAL_SETTINGS, ...saved.settings }
         : INITIAL_SETTINGS,

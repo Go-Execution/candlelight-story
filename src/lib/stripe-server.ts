@@ -28,32 +28,136 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
-async function updateSupabaseOrderAdmin(
-  orderId: string,
-  patch: Record<string, unknown>,
-  workerEnv: unknown,
-) {
-  const supabaseUrl =
+function getSupabaseAdminConfig(workerEnv: unknown): { url: string; key: string } | null {
+  const url =
     readEnv("SUPABASE_URL", workerEnv) || readEnv("VITE_SUPABASE_URL", workerEnv);
-  const serviceKey = readEnv("SUPABASE_SERVICE_ROLE_KEY", workerEnv);
-  if (!supabaseUrl || !serviceKey || !orderId) return;
+  const key = readEnv("SUPABASE_SERVICE_ROLE_KEY", workerEnv);
+  if (!url || !key) return null;
+  return { url: url.replace(/\/$/, ""), key };
+}
+
+function getSupabaseReadConfig(workerEnv: unknown): { url: string; key: string } | null {
+  const url =
+    readEnv("SUPABASE_URL", workerEnv) || readEnv("VITE_SUPABASE_URL", workerEnv);
+  const key =
+    readEnv("SUPABASE_SERVICE_ROLE_KEY", workerEnv) ||
+    readEnv("VITE_SUPABASE_ANON_KEY", workerEnv);
+  if (!url || !key) return null;
+  return { url: url.replace(/\/$/, ""), key };
+}
+
+async function fetchDbProductsByIds(
+  ids: number[],
+  workerEnv: unknown,
+): Promise<Map<number, { name: string; price: number; fragrance: string; size: string; stripe_price_id: string }>> {
+  const result = new Map<
+    number,
+    { name: string; price: number; fragrance: string; size: string; stripe_price_id: string }
+  >();
+  const cfg = getSupabaseReadConfig(workerEnv);
+  if (!cfg || ids.length === 0) return result;
 
   try {
-    await fetch(
-      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`,
+    const cleanIds = ids.filter((id) => Number.isFinite(id) && id > 0);
+    if (cleanIds.length === 0) return result;
+    const res = await fetch(
+      `${cfg.url}/rest/v1/products?id=in.(${cleanIds.join(",")})&select=id,name,price,fragrance,size,stripe_price_id`,
       {
-        method: "PATCH",
         headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
         },
-        body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
       },
     );
+    if (!res.ok) return result;
+    const rows = (await res.json()) as Array<{
+      id: number;
+      name: string;
+      price: number | string;
+      fragrance: string;
+      size: string;
+      stripe_price_id: string;
+    }>;
+    for (const r of rows) {
+      result.set(Number(r.id), {
+        name: r.name,
+        price: Number(r.price),
+        fragrance: r.fragrance ?? "",
+        size: r.size ?? "8 oz",
+        stripe_price_id: r.stripe_price_id ?? "",
+      });
+    }
   } catch {
-    // Non-fatal if Supabase table isn't migrated yet
+    // Non-fatal fallback
+  }
+  return result;
+}
+
+async function appendSupabaseOrderEvent(
+  orderId: string,
+  patch: Record<string, unknown>,
+  timelineEvent: { status: string; label: string; note: string } | null,
+  workerEnv: unknown,
+) {
+  const cfg = getSupabaseAdminConfig(workerEnv);
+  if (!cfg || !orderId) return;
+
+  try {
+    let nextTimeline: unknown[] | undefined;
+    if (timelineEvent) {
+      const existingRes = await fetch(
+        `${cfg.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=timeline`,
+        {
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+          },
+        },
+      );
+      if (existingRes.ok) {
+        const rows = (await existingRes.json()) as Array<{ timeline?: unknown[] }>;
+        const prev = Array.isArray(rows[0]?.timeline) ? rows[0].timeline : [];
+        const alreadyLogged = prev.some(
+          (ev) =>
+            ev &&
+            typeof ev === "object" &&
+            (ev as { label?: string }).label === timelineEvent.label,
+        );
+        if (!alreadyLogged) {
+          nextTimeline = [
+            ...prev,
+            {
+              id: `evt-stripe-${Date.now()}`,
+              status: timelineEvent.status,
+              label: timelineEvent.label,
+              note: timelineEvent.note,
+              timestamp: new Date().toISOString(),
+            },
+          ];
+        }
+      }
+    }
+
+    const body: Record<string, unknown> = {
+      ...patch,
+      updated_at: new Date().toISOString(),
+    };
+    if (nextTimeline) {
+      body["timeline"] = nextTimeline;
+    }
+
+    await fetch(`${cfg.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, {
+      method: "PATCH",
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // Non-fatal if order wasn't persisted yet
   }
 }
 
@@ -97,6 +201,7 @@ export interface CreateCheckoutPayload {
   orderId: string;
   customerEmail: string;
   items: Array<{
+    productId?: number;
     name: string;
     fragrance?: string;
     size?: string;
@@ -159,17 +264,27 @@ export async function handleApiRequest(
     if (!stripeSecretKey) {
       return jsonResponse({
         configured: false,
-        error: "STRIPE_SECRET_KEY is not set in server environment (.env.local).",
+        error: "Stripe payment configuration is missing on the server.",
       });
     }
 
     try {
       const body = (await request.json()) as CreateCheckoutPayload;
+      if (!body.orderId || !body.customerEmail || !Array.isArray(body.items) || body.items.length === 0) {
+        return jsonResponse({ configured: true, error: "Invalid checkout request payload." }, 400);
+      }
+
       const origin =
         body.origin ||
         request.headers.get("origin") ||
         readEnv("PUBLIC_SITE_URL", workerEnv) ||
         url.origin;
+
+      // Cross-check authoritative product pricing from Supabase DB when configured
+      const productIds = body.items
+        .map((i) => i.productId)
+        .filter((id): id is number => typeof id === "number" && id > 0);
+      const dbProducts = await fetchDbProductsByIds(productIds, workerEnv);
 
       const params = new URLSearchParams();
       params.set("mode", "payment");
@@ -186,31 +301,39 @@ export async function handleApiRequest(
       params.set("metadata[order_id]", body.orderId);
 
       body.items.forEach((item, idx) => {
-        const isRealStripePriceId =
-          Boolean(item.stripePriceId) &&
-          /^price_[A-Za-z0-9]{10,}$/.test(item.stripePriceId ?? "") &&
-          !(item.stripePriceId ?? "").startsWith("price_mlc_");
+        const dbMatch =
+          typeof item.productId === "number" ? dbProducts.get(item.productId) : undefined;
+        const unitPrice = dbMatch ? dbMatch.price : item.price;
+        const prodName = dbMatch ? dbMatch.name : item.name;
+        const prodFragrance = dbMatch ? dbMatch.fragrance : item.fragrance;
+        const prodSize = dbMatch ? dbMatch.size : item.size;
+        const resolvedStripePriceId = dbMatch?.stripe_price_id || item.stripePriceId;
 
-        if (isRealStripePriceId && item.stripePriceId) {
-          params.set(`line_items[${idx}][price]`, item.stripePriceId);
-          params.set(`line_items[${idx}][quantity]`, String(item.quantity));
+        const isRealStripePriceId =
+          Boolean(resolvedStripePriceId) &&
+          /^price_[A-Za-z0-9]{10,}$/.test(resolvedStripePriceId ?? "") &&
+          !(resolvedStripePriceId ?? "").startsWith("price_mlc_");
+
+        if (isRealStripePriceId && resolvedStripePriceId) {
+          params.set(`line_items[${idx}][price]`, resolvedStripePriceId);
+          params.set(`line_items[${idx}][quantity]`, String(Math.max(1, item.quantity)));
         } else {
           params.set(`line_items[${idx}][price_data][currency]`, "usd");
-          params.set(`line_items[${idx}][price_data][product_data][name]`, item.name);
+          params.set(`line_items[${idx}][price_data][product_data][name]`, prodName);
           params.set(
             `line_items[${idx}][price_data][product_data][description]`,
-            [item.fragrance, item.size].filter(Boolean).join(" • ") || "Handcrafted Candle",
+            [prodFragrance, prodSize].filter(Boolean).join(" • ") || "Handcrafted Candle",
           );
           params.set(
             `line_items[${idx}][price_data][unit_amount]`,
-            String(Math.round(item.price * 100)),
+            String(Math.round(Math.max(0.5, unitPrice) * 100)),
           );
-          params.set(`line_items[${idx}][quantity]`, String(item.quantity));
+          params.set(`line_items[${idx}][quantity]`, String(Math.max(1, item.quantity)));
         }
       });
 
       let extraIdx = body.items.length;
-      const taxAmount = body.taxAmount ?? 0;
+      const taxAmount = Math.max(0, body.taxAmount ?? 0);
       if (taxAmount > 0) {
         params.set(`line_items[${extraIdx}][price_data][currency]`, "usd");
         params.set(`line_items[${extraIdx}][price_data][product_data][name]`, "Sales Tax");
@@ -222,7 +345,7 @@ export async function handleApiRequest(
         extraIdx += 1;
       }
 
-      const shippingCost = body.shippingCost ?? 0;
+      const shippingCost = Math.max(0, body.shippingCost ?? 0);
       params.set("shipping_options[0][shipping_rate_data][type]", "fixed_amount");
       params.set(
         "shipping_options[0][shipping_rate_data][fixed_amount][amount]",
@@ -237,7 +360,7 @@ export async function handleApiRequest(
             : "Standard Shipping (3–5 business days)"),
       );
 
-      const discountAmount = body.discountAmount ?? 0;
+      const discountAmount = Math.max(0, body.discountAmount ?? 0);
       if (discountAmount > 0) {
         const couponForm = new URLSearchParams();
         couponForm.set("amount_off", String(Math.round(discountAmount * 100)));
@@ -288,9 +411,10 @@ export async function handleApiRequest(
         );
       }
 
-      await updateSupabaseOrderAdmin(
+      await appendSupabaseOrderEvent(
         body.orderId,
         { stripe_session_id: stripeJson.id },
+        null,
         workerEnv,
       );
 
@@ -310,7 +434,7 @@ export async function handleApiRequest(
     }
   }
 
-  // 3. Verify Returning Checkout Session (Works immediately even on localhost without webhook CLI)
+  // 3. Verify Returning Checkout Session
   if (url.pathname === "/api/stripe/verify-session" && request.method === "GET") {
     const stripeSecretKey = readEnv("STRIPE_SECRET_KEY", workerEnv);
     const sessionId = url.searchParams.get("session_id") ?? "";
@@ -341,9 +465,14 @@ export async function handleApiRequest(
         orderId || session.metadata?.order_id || session.client_reference_id || "";
 
       if (isPaid && resolvedOrderId) {
-        await updateSupabaseOrderAdmin(
+        await appendSupabaseOrderEvent(
           resolvedOrderId,
           { payment_status: "paid", stripe_session_id: session.id ?? sessionId },
+          {
+            status: "pending",
+            label: "Stripe Payment Verified",
+            note: `Checkout Session ${session.id ?? sessionId} verified as paid.`,
+          },
           workerEnv,
         );
       }
@@ -378,26 +507,45 @@ export async function handleApiRequest(
         data?: {
           object?: {
             id?: string;
+            payment_status?: string;
             client_reference_id?: string;
             metadata?: { order_id?: string };
           };
         };
       };
 
-      if (event.type === "checkout.session.completed") {
-        const sessionObj = event.data?.object;
-        const targetOrderId =
-          sessionObj?.metadata?.order_id || sessionObj?.client_reference_id || "";
-        if (targetOrderId) {
-          await updateSupabaseOrderAdmin(
+      const sessionObj = event.data?.object;
+      const targetOrderId =
+        sessionObj?.metadata?.order_id || sessionObj?.client_reference_id || "";
+
+      if (event.type === "checkout.session.completed" && targetOrderId) {
+        const isPaid = !sessionObj?.payment_status || sessionObj.payment_status === "paid";
+        if (isPaid) {
+          await appendSupabaseOrderEvent(
             targetOrderId,
             {
               payment_status: "paid",
               stripe_session_id: sessionObj?.id ?? "",
             },
+            {
+              status: "pending",
+              label: "Stripe Payment Confirmed (Webhook)",
+              note: `Payment confirmed by Stripe webhook (${sessionObj?.id ?? "live"}).`,
+            },
             workerEnv,
           );
         }
+      } else if (event.type === "checkout.session.expired" && targetOrderId) {
+        await appendSupabaseOrderEvent(
+          targetOrderId,
+          { payment_status: "failed" },
+          {
+            status: "pending",
+            label: "Stripe Checkout Expired",
+            note: "Customer closed or timed out before completing payment.",
+          },
+          workerEnv,
+        );
       }
 
       return jsonResponse({ received: true });

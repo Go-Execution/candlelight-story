@@ -28,24 +28,31 @@ const STEPS: OrderStatus[] = ["pending", "processing", "packed", "shipped", "del
 
 function TrackOrderPage() {
   const state = useEcommerceStore();
-  const [queryId, setQueryId] = useState(state.orders[0]?.id ?? "MLC-1045");
+  const [queryId, setQueryId] = useState("");
   const [queryEmail, setQueryEmail] = useState("");
-  const [activeOrderId, setActiveOrderId] = useState(state.orders[0]?.id ?? "MLC-1045");
+  const [searchedId, setSearchedId] = useState("");
+  const [searchedEmail, setSearchedEmail] = useState("");
   const [searching, setSearching] = useState(false);
 
-  const matchedOrder = state.orders.find((o) => {
-    const idMatch = o.id.toUpperCase() === activeOrderId.trim().toUpperCase();
-    if (!idMatch) return false;
-    if (!queryEmail.trim()) return true;
-    return o.customer.email.toLowerCase() === queryEmail.trim().toLowerCase();
-  });
+  const hasSearched = searchedId.trim().length > 0 && searchedEmail.trim().length > 0;
+
+  const matchedOrder = hasSearched
+    ? state.orders.find(
+        (o) =>
+          o.id.toUpperCase() === searchedId.trim().toUpperCase() &&
+          o.customer.email.toLowerCase() === searchedEmail.trim().toLowerCase(),
+      )
+    : undefined;
 
   const handleLookup = async (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = queryId.trim();
-    setActiveOrderId(trimmed);
+    const trimmedId = queryId.trim();
+    const trimmedEmail = queryEmail.trim();
+    if (!trimmedId || !trimmedEmail) return;
+    setSearchedId(trimmedId);
+    setSearchedEmail(trimmedEmail);
     setSearching(true);
-    await lookupCloudOrder(trimmed, queryEmail);
+    await lookupCloudOrder(trimmedId, trimmedEmail);
     setSearching(false);
   };
 
@@ -64,8 +71,8 @@ function TrackOrderPage() {
             Track Your <em>Order.</em>
           </h1>
           <p className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground">
-            Enter your Madeleine Lucia order number (for example, <strong>MLC-1045</strong>) to view
-            live studio preparation and carrier updates.
+            Enter your Madeleine Lucia order number (e.g. <strong>MLC-...</strong>) and billing
+            email address to view live studio preparation and carrier updates.
           </p>
         </div>
 
@@ -85,11 +92,12 @@ function TrackOrderPage() {
             className="border border-border bg-ivory px-4 py-3 text-sm uppercase outline-none focus:border-midnight"
           />
           <input
+            required
             type="email"
             value={queryEmail}
             onChange={(e) => setQueryEmail(e.target.value)}
-            placeholder="Billing Email (Optional)"
-            aria-label="Billing Email"
+            placeholder="Billing Email Address *"
+            aria-label="Billing Email Address"
             className="border border-border bg-ivory px-4 py-3 text-sm outline-none focus:border-midnight"
           />
           <button
@@ -101,36 +109,20 @@ function TrackOrderPage() {
           </button>
         </form>
 
-        {state.orders.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Recent orders:</span>
-            {state.orders.slice(0, 5).map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                onClick={() => {
-                  setQueryId(o.id);
-                  setQueryEmail("");
-                  setActiveOrderId(o.id);
-                }}
-                className={`border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition ${
-                  matchedOrder?.id === o.id
-                    ? "border-midnight bg-midnight text-primary-foreground"
-                    : "border-border bg-card text-charcoal hover:border-midnight"
-                }`}
-              >
-                #{o.id}
-              </button>
-            ))}
+        {!hasSearched ? (
+          <div className="mt-10 border border-border bg-card p-10 text-center">
+            <p className="font-display text-3xl text-midnight">Look Up Your Shipment</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              For customer privacy, both your order number and checkout email address are required
+              to display order details.
+            </p>
           </div>
-        )}
-
-        {!matchedOrder ? (
+        ) : !matchedOrder ? (
           <div className="mt-10 border border-border bg-card p-10 text-center">
             <p className="font-display text-3xl text-midnight">No Matching Order Found</p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Double-check your order number (starting with <strong>MLC-</strong>) or clear the
-              email filter.
+              Please double-check your order number (starting with <strong>MLC-</strong>) and
+              ensure the email matches the one used at checkout.
             </p>
           </div>
         ) : (
